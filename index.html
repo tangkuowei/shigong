@@ -611,7 +611,18 @@ async function saveSettings(){S.settings.updated=Date.now();await Store.saveSett
 
 /* ---------- 畫面 ---------- */
 function setTop(html){$('#top').innerHTML=html+(CL.cfg?'<button class="pill" id="syncpill" data-act="syncnow" aria-label="同步狀態"></button>':'');updPill()}
+/* 階段看照片判斷：有施工中／完工後照片，就不該還停在「施工前」（歸檔仍要自己按） */
+const hasWork=p=>photosOf(p.id).some(x=>x.phase!=='before');
+function autoStage(){
+  if(!Store.canUpload)return;
+  S.projects.forEach(p=>{if(p.status!=='pre'||!hasWork(p))return;
+    const t=Math.min(...photosOf(p.id).filter(x=>x.phase!=='before').map(x=>x.takenAt)),d=new Date(t),z=n=>String(n).padStart(2,'0');
+    p.status='during';p.dates=p.dates||{};if(!p.dates.during)p.dates.during=`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`;
+    if(S.pid===p.id&&S.phase==='before')S.phase='during';
+    saveProject(p)});
+}
 function render(){
+  autoStage();
   $('#nav-home').classList.toggle('on',S.view==='home'||S.view==='project');
   $('#nav-settings').classList.toggle('on',S.view==='settings');
   if(S.view==='project')renderProject();else if(S.view==='settings')renderSettings();else renderHome();
@@ -655,7 +666,7 @@ function projCard(p,ks){
    <div class="pj-bd"><div class="pj-t">${hl(p.title,ks)}</div>
     <div class="pj-s"><span class="tag">${hl(p.category,ks)}</span>${hl(who,ks)}</div>
     <div class="pj-s">${p.contractor?'🛠 '+hl(p.contractor,ks):'&nbsp;'}</div>
-    <div class="pj-f"><span class="badge st-${p.status}">${STATUS[p.status].t} ${dshow(p.dates[p.status])}</span><span class="cnt">${p.status==='during'&&c.after?'可歸檔・':''}前${c.before}・中${c.during}・後${c.after}</span></div>
+    <div class="pj-f"><span class="badge st-${p.status}">${p.status==='during'&&c.after?'完工待歸檔':STATUS[p.status].t+' '+dshow(p.dates[p.status])}</span><span class="cnt">前${c.before}・中${c.during}・後${c.after}</span></div>
    </div></div>`;
 }
 const infoRow=(l,v)=>v?`<div class="row"><label>${l}</label><div class="v">${esc(v)}</div></div>`:'';
@@ -667,7 +678,7 @@ function renderProject(){
   const cats=S.settings.categories.includes(p.category)?S.settings.categories:[...S.settings.categories,p.category];
   const up=Store.canUpload;
   const flow=p.status==='done'?`<p class="flow-t">✅ 已歸檔　${dshow(p.dates.done)}</p><button class="btn" data-act="setst" data-k="during">取消歸檔（改回施工中）</button>`
-    :p.status==='during'?`<p class="flow-t">施工中。完工驗收後，先拍「③ 完工後」照片，再按歸檔。</p><button class="btn big ${cnt('after')?'pri':''}" data-act="setst" data-k="done">📁 完工歸檔${cnt('after')?'':'（還沒有完工後照片）'}</button><button class="link" data-act="setst" data-k="pre">按錯了，退回施工前</button>`
+    :p.status==='during'?`<p class="flow-t">施工中。完工驗收後，先拍「③ 完工後」照片，再按歸檔。</p><button class="btn big ${cnt('after')?'pri':''}" data-act="setst" data-k="done">📁 完工歸檔${cnt('after')?'':'（還沒有完工後照片）'}</button>${hasWork(p)?'':'<button class="link" data-act="setst" data-k="pre">按錯了，退回施工前</button>'}`
     :`<p class="flow-t">還沒動工。請先拍「① 施工前」照片。</p><button class="btn big" data-act="setst" data-k="during">🔨 開始施工</button>`;
   app.innerHTML=`
   <div class="card flow">
@@ -727,7 +738,7 @@ function renderSettings(){
     <div class="acts"><button class="btn" data-act="restore">📥 匯入 JSON 檔</button></div>
     <div id="usage" class="note"></div></div>
   <div class="acts col"><button class="btn danger" data-act="wipe">清除全部資料</button></div>`}
-  <p class="note center">社區施工／裝潢紀錄 v3.5　共 ${S.projects.length} 件工程・${S.photos.length} 張照片</p>`;
+  <p class="note center">社區施工／裝潢紀錄 v3.6　共 ${S.projects.length} 件工程・${S.photos.length} 張照片</p>`;
   const u2=$('#cl-user2');if(u2)u2.addEventListener('change',async e=>{const v=e.target.value.trim();if(!v){e.target.value=CL.cfg.user;return toast('名字不能空白')}CL.cfg.user=v;await saveCloud();toast('已更新名字',1500)});
   $('#s-cn')?.addEventListener('change',async e=>{st.communityName=e.target.value.trim()||'我的社區';await saveSettings();render();toast('已儲存')});
   $('#s-stamp')?.addEventListener('change',async e=>{st.stamp=e.target.checked;await saveSettings();toast('已儲存')});
@@ -802,7 +813,6 @@ async function addFiles(files,fromCam){
     }catch(e){fail++}
   }
   if(!n){toast('照片無法加入，請再試一次',3500);return}
-  if(S.phase!=='before'&&p.status==='pre'){p.status='during';if(!p.dates.during)p.dates.during=today()}
   await saveProject(p);render();
   toast(`已加入 ${n} 張，壓縮後共約 ${kb(total)}`+(fail?`（${fail} 張失敗）`:''));
   const el=document.querySelector(`.ph-in[data-id="${last.id}"]`);
@@ -1170,7 +1180,6 @@ async function closeCamera(){
   if(CAM.stream){CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null}
   $('#cam').hidden=true;$('#cam-video').srcObject=null;
   const p=proj(S.pid);if(!CAM.n||!p)return;
-  if(S.phase!=='before'&&p.status==='pre'){p.status='during';if(!p.dates.during)p.dates.during=today()}
   await saveProject(p);render();toast(`已加入 ${CAM.n} 張，壓縮後共約 ${kb(CAM.size)}，可以在照片下方輸入名稱`,3500);
   const el=CAM.last&&document.querySelector(`.ph-in[data-id="${CAM.last.id}"]`);if(el)el.scrollIntoView({block:'center',behavior:'smooth'});
 }
