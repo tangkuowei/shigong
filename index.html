@@ -554,12 +554,11 @@ async function cloudConnect(url,pin,user){
   toast('連線中…',0);
   let r;try{r=await api('ping',{},{url,pin,user})}catch(e){return toast('連線失敗：'+e.message,4500)}
   const hadLocal=S.projects.length,nPh=S.photos.filter(x=>x.blob).length;
-  CL.cfg={url,pin,user,name:r.name||''};CL.lastPull=0;CL.outbox=[];CL.state='ok';CL.err='';
+  // 手機上原有的資料一定跟著上傳；不想上傳就不連線，絕不因為按「取消」而刪掉手機資料
+  if(hadLocal&&!await ask(`連上雲端「${r.name||''}」後，這支手機原有的 ${hadLocal} 件工程、${nPh} 張照片會一起上傳，讓大家都看得到。\n\n按「取消」就不連線，手機資料維持原樣。`,'上傳並連線')){$('#toast').hidden=true;return toast('沒有連線，手機資料維持原樣',3500)}
+  CL.cfg={url,pin,user,name:r.name||''};CL.lastPull=0;CL.state='ok';CL.err='';
+  CL.outbox=[...S.projects.map(x=>({op:'saveProject',id:x.id})),...S.photos.filter(x=>x.blob).map(x=>({op:'uploadPhoto',id:x.id}))];
   await saveCloud();await saveOutbox();$('#toast').hidden=true;
-  if(hadLocal){
-    const up=await ask(`已連上雲端「${CL.cfg.name}」。\n\n這支手機原本有 ${hadLocal} 件工程、${nPh} 張照片，要上傳到雲端讓大家都看得到嗎？\n\n選「不要」的話，這支手機的舊資料會被雲端資料取代（建議先匯出備份）。`,'上傳到雲端');
-    if(up){S.projects.forEach(x=>CL.outbox.push({op:'saveProject',id:x.id}));S.photos.filter(x=>x.blob).forEach(x=>CL.outbox.push({op:'uploadPhoto',id:x.id}));await saveOutbox()}
-  }
   render();toast('已連上雲端，開始同步',3000);await sync();
 }
 function openJoin(j){
@@ -738,7 +737,7 @@ function renderSettings(){
     <div class="acts"><button class="btn" data-act="restore">📥 匯入 JSON 檔</button></div>
     <div id="usage" class="note"></div></div>
   <div class="acts col"><button class="btn danger" data-act="wipe">清除全部資料</button></div>`}
-  <p class="note center">社區施工／裝潢紀錄 v3.6　共 ${S.projects.length} 件工程・${S.photos.length} 張照片</p>`;
+  <p class="note center">社區施工／裝潢紀錄 v3.7　共 ${S.projects.length} 件工程・${S.photos.length} 張照片</p>`;
   const u2=$('#cl-user2');if(u2)u2.addEventListener('change',async e=>{const v=e.target.value.trim();if(!v){e.target.value=CL.cfg.user;return toast('名字不能空白')}CL.cfg.user=v;await saveCloud();toast('已更新名字',1500)});
   $('#s-cn')?.addEventListener('change',async e=>{st.communityName=e.target.value.trim()||'我的社區';await saveSettings();render();toast('已儲存')});
   $('#s-stamp')?.addEventListener('change',async e=>{st.stamp=e.target.checked;await saveSettings();toast('已儲存')});
