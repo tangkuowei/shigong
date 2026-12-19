@@ -1,5 +1,5 @@
 // 社區施工裝潢紀錄：離線快取＋接收分享檔案
-const VER = 'cb-shell-v3.1';
+const VER = 'cb-shell-v3.3';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -28,11 +28,14 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  // 先用快取（離線可用），同時在背景更新
+  // 快取一律用去掉 ?參數 的網址當 key，避免 ?join=、?inbox=1 開過一次就一直拿到舊版
+  const key = url.origin + url.pathname;
   e.respondWith((async () => {
     const c = await caches.open(VER);
-    const hit = await c.match(e.request, {ignoreSearch: true});
-    const net = fetch(e.request).then(r => { if (r && r.ok) c.put(e.request, r.clone()); return r; }).catch(() => null);
-    return hit || (await net) || (await c.match('index.html'));
+    const net = fetch(e.request).then(r => { if (r && r.ok) c.put(key, r.clone()); return r; }).catch(() => null);
+    // 開啟頁面：先用網路（更新後馬上是新版），離線才用快取
+    if (e.request.mode === 'navigate') return (await net) || (await c.match(key)) || (await c.match('index.html'));
+    // 其他檔案：先用快取（離線可用），同時在背景更新
+    return (await c.match(key)) || (await net) || (await c.match('index.html'));
   })());
 });

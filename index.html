@@ -298,15 +298,11 @@ const STATUS={pre:{t:'施工前',d:'登記日期'},during:{t:'施工中',d:'開�
 const PHASE={before:'施工前',during:'施工中',after:'完工歸檔'};
 /* 工程進度 ↔ 照片分頁 對應 */
 const ST2PH={pre:'before',during:'during',done:'after'};
-const CHECK=['裝修申請書已送管委會','施工保證金已收取','施工公告已張貼','電梯／公共區域防護完成','施工時段已告知鄰戶','廢棄物清運完成','完工會勘驗收','保證金已退還'];
 const DEF={communityName:'我的社區',stamp:true,maxSize:1600,quality:0.75,categories:['公用區域','專有區域','裝潢保護']};
-const defChecks=()=>CHECK.map((t,i)=>({id:'k'+(i+1),t}));
-/* 補齊設定（舊資料沒有檢核清單時套用預設；陣列各自複製，避免改到預設值） */
+/* 補齊設定（陣列各自複製，避免改到預設值；管制檢核已取消，清掉舊清單） */
 function normSettings(){const st=S.settings;st.categories=[...(st.categories||DEF.categories)];
   if(!(st.catVer>=2)){if(!st.categories.includes('裝潢保護'))st.categories.push('裝潢保護');st.catVer=2}
-  st.checks=Array.isArray(st.checks)&&st.checks.length?st.checks.map(c=>({id:c.id,t:c.t})):(Array.isArray(st.checks)?[]:defChecks())}
-/* 工程的勾選紀錄：以項目代號記錄，改文字不會掉勾 */
-function pChecks(p){if(!p.checks){p.checks={};(p.checklist||[]).forEach((v,i)=>{if(v)p.checks['k'+(i+1)]=true})}return p.checks}
+  st.checks=[]}
 const S={settings:{...DEF,categories:[...DEF.categories]},projects:[],photos:[],view:'home',pid:null,fStatus:'all',fCat:'all',kw:'',phase:'before',exp:null,ready:false};
 const urls=new Map();
 let Store=null,DL=null;
@@ -414,7 +410,7 @@ function CloudWrap(R){
     async addPhoto(meta,blob){let thumb='';try{thumb=await makeThumb(blob)}catch(e){}
       const x=await R.addPhoto({...meta,thumb,updated:meta.updated||Date.now(),by:CL.cfg?CL.cfg.user:''},blob);cq({op:'uploadPhoto',id:x.id});return x},
     putPhoto:async x=>{await R.putPhoto(x);cq({op:'savePhoto',id:x.id})},
-    delPhoto:async x=>{await R.delPhoto(x);cq({op:'deletePhoto',id:x.id})},
+    delPhoto:async x=>{await R.delPhoto(x);cq({op:'deletePhoto',id:x.id,admin:CL.admin})},
     url:x=>x.blob?R.url(x):(x.thumb||PH_EMPTY),
     getBlob:async x=>{try{await ensureBlob(x)}catch(e){}return x.blob||(x.thumb?await d2b(x.thumb):new Blob([],{type:'image/jpeg'}))}
   };
@@ -425,8 +421,11 @@ function cq(o){
     const neverSent=CL.outbox.some(x=>x.op==='uploadPhoto'&&x.id===o.id);
     CL.outbox=CL.outbox.filter(x=>x.id!==o.id);
     if(o.op==='deletePhoto'&&neverSent){saveOutbox();kick();return}
-  }else if(CL.outbox.some(x=>x.op===o.op&&x.id===o.id)){kick();return}
-  if(o.op==='savePhoto'&&CL.outbox.some(x=>x.op==='uploadPhoto'&&x.id===o.id)){kick();return}
+  }else{
+    // 已在佇列中：不重複排隊，但把版本加一；若那筆正在上傳中，上傳完成後會再送一次最新內容
+    const ex=CL.outbox.find(x=>x.op===o.op&&x.id===o.id)||(o.op==='savePhoto'&&CL.outbox.find(x=>x.op==='uploadPhoto'&&x.id===o.id));
+    if(ex){ex.rev=(ex.rev||0)+1;saveOutbox();kick();return}
+  }
   CL.outbox.push(o);saveOutbox();updPill();kick();
 }
 let kickT;function kick(){clearTimeout(kickT);kickT=setTimeout(()=>sync(),1200)}
@@ -454,7 +453,7 @@ async function sendOp(o){
     await api('uploadPhoto',{meta:metaOf(x),thumb:x.thumb||'',data:await b2d(x.blob)})}
   else if(o.op==='savePhoto'){const x=S.photos.find(y=>y.id===o.id);if(!x)return;
     try{await api('savePhoto',{meta:metaOf(x)})}catch(e){if(e.code==='nophoto'&&x.blob)CL.outbox.push({op:'uploadPhoto',id:x.id});else throw e}}
-  else if(o.op==='deletePhoto')await api('deletePhoto',{id:o.id});
+  else if(o.op==='deletePhoto')await api('deletePhoto',{id:o.id,admin:o.admin||CL.admin});
   else if(o.op==='saveSettings')await api('saveSettings',{settings:S.settings,updated:S.settings.updated||Date.now(),admin:o.admin||CL.admin});
 }
 async function sync(){
@@ -463,22 +462,41 @@ async function sync(){
   if(navigator.onLine===false){CL.state='offline';updPill();return}
   CL.syncing=true;CL.state='sync';updPill();
   try{
-    while(CL.outbox.length){
-      const o=CL.outbox[0];
+    const drop=async o=>{CL.outbox=CL.outbox.filter(x=>x!==o);await saveOutbox();updPill()};
+    let failed='';
+    for(const o of CL.outbox.slice()){
+      if(!CL.outbox.includes(o))continue;
+      const rev=o.rev||0,k=o.op+o.id;
       try{await sendOp(o)}
       catch(e){if(e.net||e.bad||e.code==='pin')throw e;
-        if(e.code==='admin'){toast((o.op==='deleteProject'?'工程沒有刪除：':'設定沒有儲存：')+'需要管理員密碼',4000);CL.lastPull=0;CL.outbox.shift();await saveOutbox();continue}
-        const k=o.op+o.id;CL.fails[k]=(CL.fails[k]||0)+1;if(CL.fails[k]<3)throw e;
-        toast('有一筆資料無法上傳，已略過：'+e.message,4000)}
-      CL.outbox.shift();await saveOutbox();updPill();
+        if(e.code==='admin'){toast(({deleteProject:'工程沒有刪除：',deletePhoto:'照片沒有刪除：'}[o.op]||'設定沒有儲存：')+'需要管理員密碼',4000);CL.lastPull=0;await drop(o);continue}
+        if(e.code==='deleted'){await dropDeleted(o);await drop(o);continue}
+        // 上傳失敗不丟棄：留在佇列下次再試，否則同步時會把手機上唯一的照片／新工程當成「雲端已刪除」而刪掉
+        CL.fails[k]=(CL.fails[k]||0)+1;failed=e.message;
+        if(CL.fails[k]===3)toast('有一筆資料一直上傳失敗，會保留在手機上稍後再試：'+e.message,5000);
+        continue}
+      delete CL.fails[k];
+      if((o.rev||0)!==rev){   // 上傳途中又改了同一筆：再送一次最新內容
+        if(o.op==='uploadPhoto'){const i=CL.outbox.indexOf(o);CL.outbox[i]={op:'savePhoto',id:o.id};await saveOutbox()}
+        else{o.rev=0;await saveOutbox()}
+        CL.again=true;continue}
+      await drop(o);
     }
     const r=await api('pull',{since:CL.lastPull});
     await mergePull(r);
-    CL.lastPull=Math.max(0,r.now-5000);CL.lastOk=Date.now();CL.state='ok';CL.err='';await saveCloud();
+    CL.lastPull=Math.max(0,r.now-5000);CL.lastOk=Date.now();CL.state=failed?'err':'ok';CL.err=failed?'有資料上傳失敗，會自動重試：'+failed:'';await saveCloud();
   }catch(e){CL.state=e.net?'offline':'err';CL.err=e.message;if(e.code==='pin')CL.err='密碼錯誤，請到「設定」重新連線'}
   CL.syncing=false;updPill();
   if(S.view==='settings'){const el=$('#cl-status');if(el)el.textContent=cloudStatusText()}
   if(CL.again){CL.again=false;kick()}
+}
+// 雲端回報這件工程已被管理員刪除：移除手機上的這件工程（或這張照片），不要再把它上傳復活
+async function dropDeleted(o){
+  if(o.op==='saveProject'){const p=proj(o.id);if(p){const ph=S.photos.filter(y=>y.projectId===o.id),ids=new Set([o.id,...ph.map(y=>y.id)]);
+      for(const x of ph)await RAW.delPhoto(x);
+      S.photos=S.photos.filter(y=>y.projectId!==o.id);S.projects=S.projects.filter(y=>y.id!==o.id);await RAW.delProject(o.id);
+      CL.outbox=CL.outbox.filter(x=>x===o||!ids.has(x.id));await saveOutbox();toast(`「${p.title||'工程'}」已被管理員刪除，手機上的資料也一併移除`,4500);scheduleRender()}}
+  else if(o.op==='uploadPhoto'||o.op==='savePhoto'){const x=S.photos.find(y=>y.id===o.id);if(x){S.photos=S.photos.filter(y=>y.id!==o.id);await RAW.delPhoto(x);scheduleRender()}}
 }
 async function mergePull(r){
   const pend=id=>CL.outbox.some(o=>o.id===id);
@@ -516,7 +534,23 @@ function updPill(){const b=$('#syncpill');if(b){const narrow=innerWidth<400&&S.v
 function cloudStatusText(){return `${pillText()}${CL.lastOk?'　最後同步 '+fmt(CL.lastOk):''}${CL.err&&CL.state!=='ok'?'\n'+CL.err:''}`}
 const b64u=t=>btoa(unescape(encodeURIComponent(t))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64u=t=>decodeURIComponent(escape(atob(t.replace(/-/g,'+').replace(/_/g,'/'))));
-function joinLink(){return location.origin+location.pathname+'?join='+b64u(JSON.stringify({u:CL.cfg.url,p:CL.cfg.pin}))}
+/* ---------- 分享給別人 ---------- */
+// iPhone 不能裝 APK，一律分享網頁版；APK 內的網址對別人無效，所以連結固定用公開網址
+const WEB_URL='https://tangkuowei.github.io/shigong/';
+const IN_APK=location.hostname==='appassets.androidplatform.net';
+// 預先帶入的雲端網址：分享連結的 #s=部署代號，或 APK 內建（密碼一律不帶）
+function presetGas(){const m=/#s=([\w-]+)/.exec(location.hash);return m?'https://script.google.com/macros/s/'+m[1]+'/exec':(window.PRESET_GAS||'')}
+async function appShare(){
+  // openExternalBrowser=1：在 LINE 點連結時改用手機的瀏覽器開啟
+  const gas=(CL.cfg&&CL.cfg.url)||presetGas(),m=/\/s\/([\w-]+)\/exec/.exec(gas);
+  const url=WEB_URL+'?openExternalBrowser=1'+(m?'#s='+m[1]:'');
+  const text='施工紀錄\niPhone：用 Safari 開啟連結 → 分享按鈕 → 加入主畫面\nAndroid：用 Chrome 開啟 → 選單 → 加到主畫面\n'+url+(gas?'\n雲端網址（到「設定」貼上）：'+gas+'\n密碼請向管理者索取':'');
+  try{
+    if(navigator.share)await navigator.share({title:'施工紀錄',text});
+    else{await navigator.clipboard.writeText(text);toast('已複製，可貼到 LINE 傳給別人',3000)}
+  }catch(e){if(e.name!=='AbortError')toast('請自行複製網址：'+url,6000)}
+}
+function joinLink(){return (IN_APK?WEB_URL:location.origin+location.pathname)+'?join='+b64u(JSON.stringify({u:CL.cfg.url,p:CL.cfg.pin}))}
 function parseJoin(text){const m=String(text).match(/[?&]join=([A-Za-z0-9_-]+)/);if(!m)return null;try{const j=JSON.parse(unb64u(m[1]));return j.u?j:null}catch(e){return null}}
 async function cloudConnect(url,pin,user){
   url=url.trim();pin=pin.trim();user=user.trim();
@@ -542,7 +576,7 @@ function openJoin(j){
 function cloudCard(){
   if(!CL.cfg)return `<h3 class="sec">☁ 雲端同步</h3>
   <div class="card"><p class="note" style="margin-top:0">連上社區的雲端試算表後，大家看到的工程和照片都一樣，不用再互傳。沒網路時也能先拍照，有網路會自動上傳。</p>
-    <label class="f"><span>雲端網址</span><input id="cl-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+    <label class="f"><span>雲端網址</span><input id="cl-url" value="${esc(presetGas())}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
     <div class="two"><label class="f"><span>密碼</span><input id="cl-pin" type="password" autocomplete="off"></label><label class="f"><span>你的名字</span><input id="cl-user" placeholder="例：管理員小王"></label></div>
     <div class="acts"><button class="btn pri" data-act="clconnect">連線</button><button class="btn" data-act="clscan">📷 掃同事給的 QR</button></div></div>`;
   return `<h3 class="sec">☁ 雲端同步</h3>
@@ -594,7 +628,8 @@ function renderHome(){
   <div class="search"><span>🔍</span><input id="kw" type="search" placeholder="搜尋工程、戶號、廠商、照片名稱…" value="${esc(S.kw)}"></div>
   <div class="chips">${['all','pre','during','done'].map(k=>`<button class="chip ${S.fStatus===k?'on':''}" data-act="fs" data-k="${k}">${k==='all'?'全部':STATUS[k].t}<b>${cnt(k)}</b></button>`).join('')}</div>
   <div class="chips">${['all',...S.settings.categories].map(c=>`<button class="chip sm ${S.fCat===c?'on':''}" data-act="fc" data-k="${esc(c)}">${c==='all'?'全部類別':esc(c)}</button>`).join('')}</div>
-  <div id="list"></div>`;
+  <div id="list"></div>
+  <div class="acts col"><button class="btn" data-act="appshare">📤 分享給別人（iPhone 也能用）</button></div>`;
   $('#kw').addEventListener('input',e=>{S.kw=e.target.value;renderList()});
   renderList();
 }
@@ -653,8 +688,6 @@ function renderProject(){
   <div class="acts"><button class="btn pri" data-act="cam" ${up?'':'disabled'}>📷 拍照（${PHASE[S.phase]}）</button><button class="btn" data-act="gal" ${up?'':'disabled'}>🖼 從相簿選</button></div>
   ${up?'':'<p class="note">你目前只有檢視權限，無法新增照片。</p>'}
   <div class="grid">${cur.map(photoCard).join('')||`<div class="empty sm">「${PHASE[S.phase]}」還沒有照片</div>`}</div>
-  <h3 class="sec">管制檢核</h3>
-  <div class="card chk">${S.settings.checks.map(c=>`<label><input type="checkbox" id="c-${c.id}" data-chg="chk" data-k="${c.id}" ${pChecks(p)[c.id]?'checked':''}>${esc(c.t)}</label>`).join('')||'<p class="note">尚未設定檢核項目，請到「設定」→「管制檢核項目」新增。</p>'}</div>
   <h3 class="sec">工程日誌</h3>
   <div class="card"><div class="logadd"><input id="logtxt" placeholder="例：廠商進場、會勘、住戶反映…"><button class="btn pri" data-act="addlog">新增</button></div>
     ${(p.logs||[]).slice().reverse().map(l=>`<div class="li"><span class="t">${fmt(l.t)}</span><span class="x">${esc(l.text)}</span><button data-act="dellog" data-id="${l.id}" aria-label="刪除">✕</button></div>`).join('')}
@@ -674,7 +707,7 @@ function renderSettings(){
   app.innerHTML=`
   ${CL.cfg?'':'<div class="cloud local"><b></b>目前資料只存在這支手機裡（未連雲端）</div>'}
   ${cloudCard()}
-  ${CL.cfg&&!CL.admin?`<h3 class="sec">社區設定</h3><div class="card"><p class="note" style="margin-top:0">🔒 社區名稱：<b>${esc(st.communityName)}</b><br>社區名稱、照片設定、管制檢核項目、類別會影響所有人，由管理員修改。</p>
+  ${CL.cfg&&!CL.admin?`<h3 class="sec">社區設定</h3><div class="card"><p class="note" style="margin-top:0">🔒 社區名稱：<b>${esc(st.communityName)}</b><br>社區名稱、照片設定、類別會影響所有人，由管理員修改。</p>
     <div class="acts"><button class="btn" data-act="unlock">🔑 輸入管理員密碼修改</button></div></div>`:`
   <div class="card">
     <label class="f"><span>社區名稱（顯示在畫面、浮水印與 A4 紀錄表）</span><input id="s-cn" value="${esc(st.communityName)}"></label>
@@ -682,12 +715,6 @@ function renderSettings(){
     <label class="f"><span>照片壓縮尺寸（長邊）</span><select id="s-ms">${[[1280,'1280 px（最省空間）'],[1600,'1600 px（建議）'],[2048,'2048 px（較清晰）']].map(([v,t])=>`<option value="${v}" ${st.maxSize==v?'selected':''}>${t}</option>`).join('')}</select></label>
     <label class="f"><span>壓縮品質</span><select id="s-q">${[[0.6,'高壓縮（檔案最小）'],[0.75,'標準（建議）'],[0.9,'高畫質']].map(([v,t])=>`<option value="${v}" ${st.quality==v?'selected':''}>${t}</option>`).join('')}</select></label>
   </div>
-  <h3 class="sec">管制檢核項目</h3>
-  <div class="card"><p class="note" style="margin-top:0">直接點文字就能修改；用 ↑ ↓ 調整順序。修改後，所有工程與 A4 紀錄表都會跟著更新。</p>
-    ${st.checks.map((c,i)=>`<div class="ckrow"><input id="ck-${c.id}" data-ck="${c.id}" value="${esc(c.t)}" aria-label="檢核項目 ${i+1}">
-      <button class="ib sm" data-act="ckup" data-i="${i}" ${i?'':'disabled'} aria-label="上移">↑</button><button class="ib sm" data-act="ckdn" data-i="${i}" ${i<st.checks.length-1?'':'disabled'} aria-label="下移">↓</button><button class="ib sm" data-act="ckdel" data-i="${i}" aria-label="刪除">🗑</button></div>`).join('')||'<p class="note">目前沒有檢核項目</p>'}
-    <div class="logadd" style="margin-top:10px"><input id="newck" placeholder="新增檢核項目，例：施工人員名冊已登記"><button class="btn pri" data-act="ckadd">新增</button></div>
-    <div class="acts"><button class="btn" data-act="ckreset">恢復預設項目</button></div></div>
   <h3 class="sec">類別管理</h3>
   <div class="card">${st.categories.map((c,i)=>`<div class="catrow"><span>${esc(c)}（${S.projects.filter(p=>p.category===c).length} 件）</span><button class="ib sm" data-act="delcat" data-i="${i}" aria-label="刪除類別">🗑</button></div>`).join('')}
     <div class="logadd" style="margin-top:10px"><input id="newcat" placeholder="新增類別，例：外牆、機電設備"><button class="btn pri" data-act="addcat">新增</button></div></div>`}
@@ -700,10 +727,8 @@ function renderSettings(){
     <div class="acts"><button class="btn" data-act="restore">📥 匯入 JSON 檔</button></div>
     <div id="usage" class="note"></div></div>
   <div class="acts col"><button class="btn danger" data-act="wipe">清除全部資料</button></div>`}
-  <p class="note center">社區施工／裝潢紀錄 v3.1　共 ${S.projects.length} 件工程・${S.photos.length} 張照片</p>`;
+  <p class="note center">社區施工／裝潢紀錄 v3.3　共 ${S.projects.length} 件工程・${S.photos.length} 張照片</p>`;
   const u2=$('#cl-user2');if(u2)u2.addEventListener('change',async e=>{const v=e.target.value.trim();if(!v){e.target.value=CL.cfg.user;return toast('名字不能空白')}CL.cfg.user=v;await saveCloud();toast('已更新名字',1500)});
-  app.querySelectorAll('[data-ck]').forEach(inp=>inp.addEventListener('change',async e=>{const c=st.checks.find(x=>x.id===e.target.dataset.ck);const v=e.target.value.trim();
-    if(!c)return;if(!v){e.target.value=c.t;return toast('項目不能空白；要移除請按 🗑')}c.t=v;await saveSettings();toast('已儲存',1200)}));
   $('#s-cn')?.addEventListener('change',async e=>{st.communityName=e.target.value.trim()||'我的社區';await saveSettings();render();toast('已儲存')});
   $('#s-stamp')?.addEventListener('change',async e=>{st.stamp=e.target.checked;await saveSettings();toast('已儲存')});
   $('#s-ms')?.addEventListener('change',async e=>{st.maxSize=+e.target.value;await saveSettings();toast('已儲存')});
@@ -736,7 +761,7 @@ function openForm(p){
     if(!fd.category)return toast('請選擇類別');
     if(!fd.title)return toast('請輸入工程名稱');
     let t=p;
-    if(isNew){t={id:uid(),status:'pre',dates:{pre:today(),during:'',done:''},checks:{},logs:[],created:Date.now()};S.phase='before'}
+    if(isNew){t={id:uid(),status:'pre',dates:{pre:today(),during:'',done:''},logs:[],created:Date.now()};S.phase='before'}
     Object.assign(t,fd);
     try{await saveProject(t)}catch(err){return toast('儲存失敗，請再試一次',3500)}
     closeSheet();S.view='project';S.pid=t.id;render();window.scrollTo(0,0);
@@ -853,13 +878,6 @@ async function exportA4(p){
     }
     y+=10;
   }
-  const CK=S.settings.checks,pk=pChecks(p);
-  if(CK.length){need(66+Math.ceil(CK.length/2)*50+20);heading('管制檢核',C.pri);
-  CK.forEach((c,i)=>{const t=c.t;const X=M+26+(i%2)*half,Y=y+Math.floor(i/2)*50;
-    g.strokeStyle=C.txt;g.lineWidth=2.5;g.strokeRect(X,Y,30,30);
-    if(pk[c.id]){g.strokeStyle=C.done;g.lineWidth=5;g.beginPath();g.moveTo(X+6,Y+15);g.lineTo(X+13,Y+24);g.lineTo(X+26,Y+6);g.stroke()}
-    g.fillStyle=C.txt;g.font=F(28);g.textAlign='left';g.textBaseline='middle';g.fillText(clip(g,t,half-90),X+46,Y+16)});
-  y+=Math.ceil(CK.length/2)*50+20}
   const logs=(p.logs||[]).slice(-10);
   if(logs.length){need(66+logs.length*44+20);heading('工程日誌',C.pri);
     logs.forEach(l=>{g.fillStyle=C.sub;g.font=F(25);g.textAlign='left';g.fillText(fmt(l.t),M+26,y+18);
@@ -966,8 +984,6 @@ async function importText(text,opt={}){
   const r={addP:0,updP:0,keepP:0,addPh:0,updPh:0};
   // 設定：全新手機直接沿用；已有資料的手機只補上新類別
   if(isNew&&d.settings){S.settings={...DEF,...d.settings};normSettings()}
-  else if(d.settings&&Array.isArray(d.settings.checks)){const have=new Set(S.settings.checks.map(c=>c.id));
-    d.settings.checks.forEach(c=>{if(c&&c.id&&!have.has(c.id)){S.settings.checks.push({id:c.id,t:c.t});have.add(c.id)}})}
   const cats=new Set(S.settings.categories);d.projects.forEach(p=>{if(p.category&&!cats.has(p.category)){cats.add(p.category)}});
   S.settings.categories=[...cats];await saveSettings();
   for(const p of d.projects){const loc=proj(p.id);
@@ -1186,7 +1202,8 @@ document.body.addEventListener('click',async e=>{
       if(!x.blob&&CL.cfg){ensureBlob(x).then(()=>{if(!v.hidden){im.src=purl(x);const sm=v.querySelector('small');if(sm)sm.innerHTML=`${PHASE[x.phase]}・${fmt(x.takenAt)}${x.by?'・'+esc(x.by):''}`}}).catch(()=>toast('原圖下載失敗，請確認網路',3000))}
       break}
     case 'closeviewer':$('#viewer').hidden=true;break;
-    case 'delph':{if(!await ask(CL.cfg?'確定刪除這張照片？雲端上大家都會看不到。':'確定刪除這張照片？刪除後無法復原。','刪除'))break;
+    case 'delph':{{const x0=S.photos.find(y=>y.id===id);if(CL.cfg&&x0&&x0.by&&x0.by!==CL.cfg.user&&!await needAdmin('刪除別人上傳的照片'))break}
+      if(!await ask(CL.cfg?'確定刪除這張照片？雲端上大家都會看不到。':'確定刪除這張照片？刪除後無法復原。','刪除'))break;
       const x=S.photos.find(y=>y.id===id);S.photos=S.photos.filter(y=>y.id!==id);render();
       if(x)await Store.delPhoto(x);await saveProject(p);toast('已刪除');break}
     case 'addlog':{const t=$('#logtxt').value.trim();if(!t)return toast('請先輸入內容');
@@ -1201,20 +1218,13 @@ document.body.addEventListener('click',async e=>{
     case 'dlpdf':if(saveFile(S.exp.pdf,S.exp.name))toast('PDF 已下載');break;
     case 'sharepdf':{const r=await shareFiles([new File([S.exp.pdf],S.exp.name,{type:'application/pdf'})],'施工紀錄表');
       if(r===false)toast('無法分享，請改用「下載 PDF」',3500);break}
-    case 'ckadd':{const v=$('#newck').value.trim();if(!v)return toast('請輸入檢核項目');
-      S.settings.checks.push({id:'c'+uid(),t:v});await saveSettings();render();toast('已新增');break}
-    case 'ckdel':{const i=+el.dataset.i,c=S.settings.checks[i];if(!await ask(`刪除檢核項目「${c.t}」？`,'刪除'))break;
-      S.settings.checks.splice(i,1);await saveSettings();render();break}
-    case 'ckup':case 'ckdn':{const i=+el.dataset.i,j=a==='ckup'?i-1:i+1,L=S.settings.checks;if(j<0||j>=L.length)break;
-      [L[i],L[j]]=[L[j],L[i]];await saveSettings();render();break}
-    case 'ckreset':{if(!await ask('恢復成預設的 8 個檢核項目？目前自訂的項目會被取代。','恢復預設'))break;
-      S.settings.checks=defChecks();await saveSettings();render();toast('已恢復預設');break}
     case 'addcat':{const v=$('#newcat').value.trim();if(!v)return toast('請輸入類別名稱');
       if(S.settings.categories.includes(v))return toast('這個類別已存在');S.settings.categories.push(v);await saveSettings();render();break}
     case 'delcat':{const c=S.settings.categories[+el.dataset.i];const n=S.projects.filter(x=>x.category===c).length;
       if(!await ask(`刪除類別「${c}」？${n?`\n已有 ${n} 件工程使用，工程不會被刪除。`:''}`,'刪除'))break;
       S.settings.categories.splice(+el.dataset.i,1);if(S.fCat===c)S.fCat='all';await saveSettings();render();break}
     case 'share':openShare();break;
+    case 'appshare':await appShare();break;
     case 'unlock':if(await needAdmin('修改社區設定'))render();break;
     case 'syncnow':if(!CL.cfg)break;if(CL.state==='err'&&CL.err)toast(CL.err,3500);else toast('同步中…',1200);await sync();if(CL.state==='ok')toast('已同步',1500);break;
     case 'clconnect':await cloudConnect($('#cl-url').value,$('#cl-pin').value,$('#cl-user').value);break;
@@ -1244,7 +1254,6 @@ app.addEventListener('change',async e=>{
   try{
     if(c==='cat'){p.category=el.value;await saveProject(p);toast('類別已更新')}
     else if(c==='date'){p.dates[el.dataset.k]=el.value;await saveProject(p);toast('日期已更新')}
-    else if(c==='chk'){const ck=pChecks(p);if(el.checked)ck[el.dataset.k]=true;else delete ck[el.dataset.k];delete p.checklist;await saveProject(p)}
     else if(c==='pname'){const x=S.photos.find(y=>y.id===el.dataset.id);if(!x)return;x.name=el.value.trim();x.updated=Date.now();await Store.putPhoto(x);await saveProject(p);toast('名稱已儲存',1200)}
     else if(c==='pphase'){const x=S.photos.find(y=>y.id===el.dataset.id);if(!x)return;x.phase=el.value;x.updated=Date.now();el.blur();render();await Store.putPhoto(x);await saveProject(p);toast(`已移至「${PHASE[x.phase]}」`)}
   }catch(err){toast('儲存失敗，請再試一次',3500)}
