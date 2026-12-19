@@ -82,17 +82,6 @@ mark{background:var(--mark);color:var(--on-mark);padding:0 1px;border-radius:3px
 .info label{width:88px;flex:none;color:var(--sub);font-size:14px}
 .info .v{flex:1;min-width:0;word-break:break-all;white-space:pre-wrap}
 .info select{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
-.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.step{background:var(--card);border-radius:12px;padding:8px;box-shadow:0 1px 3px var(--shadow);text-align:center;border:2px solid transparent;min-width:0}
-.step.on{border-color:currentColor}
-.step.st-pre.on{color:var(--pre)}.step.st-during.on{color:var(--dur)}.step.st-done.on{color:var(--done)}
-.step button{width:100%;border:0;border-radius:8px;padding:9px 2px;background:var(--soft);font-weight:700;font-size:15px}
-.step label{display:block;font-size:12px;color:var(--sub);margin-top:6px}
-.step input{width:100%;min-width:0;border:1px solid var(--line);border-radius:6px;padding:4px 2px;font-size:13px;color:var(--txt);background:var(--card);min-height:32px}
-.tabs{display:flex;background:var(--track);border-radius:12px;padding:4px;gap:4px}
-.tab{flex:1;border:0;background:none;border-radius:9px;padding:9px 4px;font-weight:600;color:var(--sub)}
-.tab b{display:inline-block;min-width:20px;margin-left:4px;font-size:12px;background:var(--soft);border-radius:10px;padding:0 6px}
-.tab.on{background:var(--card);color:var(--pri);box-shadow:0 1px 3px var(--shadow)}
 .acts{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
 .acts.col{flex-direction:column;margin-top:22px}
 .btn{flex:1;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px 10px;font-weight:600;min-height:48px}
@@ -213,12 +202,6 @@ main{padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px
 .cnt{font-size:12px}
 .info .row{gap:8px}
 .info label{width:84px;font-size:13px}
-.steps{gap:6px}
-.step{padding:6px}
-.step button{font-size:14px;padding:8px 2px}
-.step input{font-size:12px;padding:3px 1px}
-.tab{padding:8px 2px;font-size:14px;white-space:nowrap}
-.tab b{margin-left:2px;min-width:16px;padding:0 4px}
 .btn{white-space:normal;overflow-wrap:anywhere;padding:10px 8px;min-height:44px;font-size:15px}
 .btn.big{font-size:16px;padding:12px 10px}
 .acts{gap:6px}
@@ -239,19 +222,29 @@ main{padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px
 #top .ttl{font-size:18px}
 nav button{font-size:11px}
 @media (max-width:480px){
-  .steps{grid-template-columns:minmax(0,1fr)}
-  .step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);grid-template-rows:auto auto;align-items:center;gap:2px 10px;text-align:left;padding:8px 10px}
-  .step button{grid-row:1/3}
-  .step label{margin:0}
-  .step input{font-size:14px;padding:5px 6px}
 }
 @media (max-width:360px){
   body{font-size:14px}
   .two{grid-template-columns:minmax(0,1fr)}
-  .tab{font-size:13px}
-  .step button{font-size:13px}
   .chip{font-size:13px;padding:5px 9px}
 }
+.pt-before{--c:var(--pre);--cb:var(--preb)}.pt-during{--c:var(--dur);--cb:var(--durb)}.pt-after{--c:var(--done);--cb:var(--doneb)}
+.flow .bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.flow .bar button{border:2px solid transparent;border-radius:10px;padding:8px 2px;background:var(--soft);color:var(--sub);font-weight:700;font-size:14px}
+.flow .bar button.on{background:var(--cb);color:var(--c);border-color:var(--c)}
+.flow .bar small{display:block;font-weight:400;font-size:12px}
+.flow-t{margin:12px 0 8px;font-weight:600}
+.flow .btn{width:100%}
+.flow .link{border:0;background:none;color:var(--sub);text-decoration:underline;padding:10px 0 0;font-size:13px}
+.flow details{margin-top:10px;font-size:13px;color:var(--sub)}
+.flow details .f{margin-top:8px}
+.sect{margin:14px 0;border:2px solid var(--c);border-radius:14px;padding:10px;scroll-margin-top:80px}
+.sect-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;background:var(--cb);color:var(--c);margin:-10px -10px 0;padding:8px 12px;border-radius:11px 11px 0 0}
+.sect-h b{font-size:17px}.sect-h small{flex-basis:100%;font-size:12px}
+.sect .btn.shot{background:var(--c);color:var(--card);border-color:var(--c)}
+.sect .grid{margin-top:8px}
+#cam-title{padding:4px 12px;border-radius:8px}
+#cam-title.pt-before{background:#ffd400;color:#000}#cam-title.pt-during{background:#1976d2;color:#fff}#cam-title.pt-after{background:#2e7d32;color:#fff}
 </style>
 </head>
 <body>
@@ -294,8 +287,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 const $=s=>document.querySelector(s);
 const app=$('#app');
 const FONT='"PingFang TC","Noto Sans TC","Microsoft JhengHei","Heiti TC",sans-serif';
-const STATUS={pre:{t:'施工前',d:'登記日期'},during:{t:'施工中',d:'開工日期'},done:{t:'完工歸檔',d:'歸檔日期'}};
-const PHASE={before:'施工前',during:'施工中',after:'完工歸檔'};
+const STATUS={pre:{t:'施工前',d:'登記日期'},during:{t:'施工中',d:'開工日期'},done:{t:'已歸檔',d:'歸檔日期'}};
+const PHASE={before:'施工前',during:'施工中',after:'完工後'};
+const PHNO={before:'①',during:'②',after:'③'};
+const PHTIP={before:'動工前的原狀（之後有爭議靠它比對）',during:'施工過程、防護措施、隱蔽管線',after:'做好的成果、場地清潔復原'};
 /* 工程進度 ↔ 照片分頁 對應 */
 const ST2PH={pre:'before',during:'during',done:'after'};
 const DEF={communityName:'我的社區',stamp:true,maxSize:1600,quality:0.75,categories:['公用區域','專有區域','裝潢保護']};
@@ -660,7 +655,7 @@ function projCard(p,ks){
    <div class="pj-bd"><div class="pj-t">${hl(p.title,ks)}</div>
     <div class="pj-s"><span class="tag">${hl(p.category,ks)}</span>${hl(who,ks)}</div>
     <div class="pj-s">${p.contractor?'🛠 '+hl(p.contractor,ks):'&nbsp;'}</div>
-    <div class="pj-f"><span class="badge st-${p.status}">${STATUS[p.status].t} ${dshow(p.dates[p.status])}</span><span class="cnt">前${c.before}・中${c.during}・完${c.after}</span></div>
+    <div class="pj-f"><span class="badge st-${p.status}">${STATUS[p.status].t} ${dshow(p.dates[p.status])}</span><span class="cnt">${p.status==='during'&&c.after?'可歸檔・':''}前${c.before}・中${c.during}・後${c.after}</span></div>
    </div></div>`;
 }
 const infoRow=(l,v)=>v?`<div class="row"><label>${l}</label><div class="v">${esc(v)}</div></div>`:'';
@@ -668,26 +663,32 @@ function planText(p){return p.planStart||p.planEnd?`${dshow(p.planStart)} ～ ${
 function renderProject(){
   const p=proj(S.pid);if(!p){S.view='home';return render()}
   setTop(`<button class="ib" data-act="home" aria-label="返回">‹</button><div class="ttl"><small>${esc(S.settings.communityName)}</small>${esc(p.title)}</div><button class="ib" data-act="edit" aria-label="編輯">✎</button>`);
-  const ps=photosOf(p.id),cnt=k=>ps.filter(x=>x.phase===k).length;
-  const cur=ps.filter(x=>x.phase===S.phase).sort((a,b)=>a.takenAt-b.takenAt);
+  const ps=photosOf(p.id),list=k=>ps.filter(x=>x.phase===k).sort((a,b)=>a.takenAt-b.takenAt),cnt=k=>list(k).length;
   const cats=S.settings.categories.includes(p.category)?S.settings.categories:[...S.settings.categories,p.category];
   const up=Store.canUpload;
+  const at={pre:0,during:1,done:2}[p.status]||0;
+  const flow=p.status==='done'?`<p class="flow-t">✅ 已歸檔　${dshow(p.dates.done)}</p><button class="btn" data-act="setst" data-k="during">取消歸檔（改回施工中）</button>`
+    :p.status==='during'?`<p class="flow-t">施工中。完工驗收後，先拍「③ 完工後」照片，再按歸檔。</p><button class="btn big ${cnt('after')?'pri':''}" data-act="setst" data-k="done">📁 完工歸檔${cnt('after')?'':'（還沒有完工後照片）'}</button><button class="link" data-act="setst" data-k="pre">按錯了，退回施工前</button>`
+    :`<p class="flow-t">還沒動工。請先拍「① 施工前」照片。</p><button class="btn big" data-act="setst" data-k="during">🔨 開始施工</button>`;
   app.innerHTML=`
+  <div class="card flow">
+    <div class="bar">${Object.keys(PHASE).map((k,i)=>`<button class="pt-${k} ${i===at?'on':''}" data-act="jump" data-k="${k}">${PHNO[k]} ${PHASE[k]}<small>${cnt(k)} 張</small></button>`).join('')}</div>
+    ${flow}
+    <details><summary>修改日期</summary>${['pre','during','done'].map(k=>`<label class="f"><span>${STATUS[k].d}</span><input id="d-${k}" type="date" data-chg="date" data-k="${k}" value="${p.dates[k]||''}"></label>`).join('')}</details>
+  </div>
+  ${up?'':'<p class="note">你目前只有檢視權限，無法新增照片。</p>'}
+  ${Object.keys(PHASE).map(k=>`<section class="sect pt-${k}" id="sec-${k}">
+    <div class="sect-h"><b>${PHNO[k]} ${PHASE[k]}照片</b><span>${cnt(k)} 張</span><small>${PHTIP[k]}</small></div>
+    <div class="acts"><button class="btn shot" data-act="cam" data-k="${k}" ${up?'':'disabled'}>📷 拍${PHASE[k]}</button><button class="btn" data-act="gal" data-k="${k}" ${up?'':'disabled'}>🖼 相簿</button></div>
+    ${cnt(k)?`<div class="grid">${list(k).map(photoCard).join('')}</div>`:''}
+  </section>`).join('')}
+  <h3 class="sec">工程資料</h3>
   <div class="card info">
     <div class="row"><label>類別</label><select id="p-cat" data-chg="cat">${cats.map(c=>`<option ${c===p.category?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
     ${infoRow('位置／戶號',p.location)}${infoRow('申請／反映住戶',[p.owner,p.ownerPhone].filter(Boolean).join('　'))}
     ${infoRow('施工廠商',[p.contractor,p.contractorPhone].filter(Boolean).join('　'))}
     ${infoRow('預計工期',planText(p))}${infoRow('備註',p.notes)}${CL.cfg&&p.updatedBy?infoRow('最後修改',p.updatedBy+'　'+fmt(p.updated)):''}
   </div>
-  <h3 class="sec">工程進度（點選即可切換歸類）</h3>
-  <div class="steps">${['pre','during','done'].map(k=>`<div class="step st-${k} ${p.status===k?'on':''}">
-    <button data-act="setst" data-k="${k}">${p.status===k?'● ':''}${STATUS[k].t}</button>
-    <label for="d-${k}">${STATUS[k].d}</label><input id="d-${k}" type="date" data-chg="date" data-k="${k}" value="${p.dates[k]||''}"></div>`).join('')}</div>
-  <h3 class="sec">施工照片</h3>
-  <div class="tabs">${Object.entries(PHASE).map(([k,t])=>`<button class="tab ${S.phase===k?'on':''}" data-act="phase" data-k="${k}">${t}<b>${cnt(k)}</b></button>`).join('')}</div>
-  <div class="acts"><button class="btn pri" data-act="cam" ${up?'':'disabled'}>📷 拍照（${PHASE[S.phase]}）</button><button class="btn" data-act="gal" ${up?'':'disabled'}>🖼 從相簿選</button></div>
-  ${up?'':'<p class="note">你目前只有檢視權限，無法新增照片。</p>'}
-  <div class="grid">${cur.map(photoCard).join('')||`<div class="empty sm">「${PHASE[S.phase]}」還沒有照片</div>`}</div>
   <h3 class="sec">工程日誌</h3>
   <div class="card"><div class="logadd"><input id="logtxt" placeholder="例：廠商進場、會勘、住戶反映…"><button class="btn pri" data-act="addlog">新增</button></div>
     ${(p.logs||[]).slice().reverse().map(l=>`<div class="li"><span class="t">${fmt(l.t)}</span><span class="x">${esc(l.text)}</span><button data-act="dellog" data-id="${l.id}" aria-label="刪除">✕</button></div>`).join('')}
@@ -727,7 +728,7 @@ function renderSettings(){
     <div class="acts"><button class="btn" data-act="restore">📥 匯入 JSON 檔</button></div>
     <div id="usage" class="note"></div></div>
   <div class="acts col"><button class="btn danger" data-act="wipe">清除全部資料</button></div>`}
-  <p class="note center">社區施工／裝潢紀錄 v3.3　共 ${S.projects.length} 件工程・${S.photos.length} 張照片</p>`;
+  <p class="note center">社區施工／裝潢紀錄 v3.4　共 ${S.projects.length} 件工程・${S.photos.length} 張照片</p>`;
   const u2=$('#cl-user2');if(u2)u2.addEventListener('change',async e=>{const v=e.target.value.trim();if(!v){e.target.value=CL.cfg.user;return toast('名字不能空白')}CL.cfg.user=v;await saveCloud();toast('已更新名字',1500)});
   $('#s-cn')?.addEventListener('change',async e=>{st.communityName=e.target.value.trim()||'我的社區';await saveSettings();render();toast('已儲存')});
   $('#s-stamp')?.addEventListener('change',async e=>{st.stamp=e.target.checked;await saveSettings();toast('已儲存')});
@@ -802,7 +803,7 @@ async function addFiles(files,fromCam){
     }catch(e){fail++}
   }
   if(!n){toast('照片無法加入，請再試一次',3500);return}
-  if(S.phase==='during'&&p.status==='pre'){p.status='during';if(!p.dates.during)p.dates.during=today()}
+  if(S.phase!=='before'&&p.status==='pre'){p.status='during';if(!p.dates.during)p.dates.during=today()}
   await saveProject(p);render();
   toast(`已加入 ${n} 張，壓縮後共約 ${kb(total)}`+(fail?`（${fail} 張失敗）`:''));
   const el=document.querySelector(`.ph-in[data-id="${last.id}"]`);
@@ -848,7 +849,7 @@ async function exportA4(p){
     [['申請／反映住戶',[p.owner,p.ownerPhone].filter(Boolean).join(' ')],['施工廠商',[p.contractor,p.contractorPhone].filter(Boolean).join(' ')]],
     [['預計工期',planText(p)],['照片數量',`前 ${ps.filter(x=>x.phase==='before').length}・中 ${ps.filter(x=>x.phase==='during').length}・完 ${ps.filter(x=>x.phase==='after').length} 張`]],
     [['登記日期',dshow(p.dates.pre)],['開工日期',dshow(p.dates.during)]],
-    [['完工歸檔',dshow(p.dates.done)]]];
+    [['歸檔日期',dshow(p.dates.done)]]];
   const rh=62,LW=230,half=CW/2;
   g.lineWidth=2;g.strokeStyle=C.line;g.textBaseline='middle';g.textAlign='left';
   const cellPair=(x,w,l,v,h)=>{g.fillStyle='#eef3f8';g.fillRect(x,y,LW,h);g.strokeStyle=C.line;g.lineWidth=2;g.strokeRect(x,y,LW,h);g.strokeRect(x+LW,y,w-LW,h);
@@ -1151,7 +1152,7 @@ async function openCamera(){
   const p=proj(S.pid);if(!p)return;
   if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){$('#camInput').click();return}
   Object.assign(CAM,{n:0,size:0,busy:false,last:null});
-  $('#cam-title').textContent=`拍照：${PHASE[S.phase]}`;$('#cam-count').textContent='0';
+  $('#cam-title').textContent=`正在拍 ${PHNO[S.phase]} ${PHASE[S.phase]}`;$('#cam-title').className='pt-'+S.phase;$('#cam-count').textContent='0';
   $('#cam').hidden=false;await camStart();
 }
 async function camShot(){
@@ -1170,7 +1171,7 @@ async function closeCamera(){
   if(CAM.stream){CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null}
   $('#cam').hidden=true;$('#cam-video').srcObject=null;
   const p=proj(S.pid);if(!CAM.n||!p)return;
-  if(S.phase==='during'&&p.status==='pre'){p.status='during';if(!p.dates.during)p.dates.during=today()}
+  if(S.phase!=='before'&&p.status==='pre'){p.status='during';if(!p.dates.during)p.dates.during=today()}
   await saveProject(p);render();toast(`已加入 ${CAM.n} 張，壓縮後共約 ${kb(CAM.size)}，可以在照片下方輸入名稱`,3500);
   const el=CAM.last&&document.querySelector(`.ph-in[data-id="${CAM.last.id}"]`);if(el)el.scrollIntoView({block:'center',behavior:'smooth'});
 }
@@ -1189,14 +1190,19 @@ document.body.addEventListener('click',async e=>{
     case 'closesheet':closeSheet();break;
     case 'fs':S.fStatus=k;renderHome();break;
     case 'fc':S.fCat=k;renderHome();break;
-    case 'phase':S.phase=k;render();break;
-    case 'setst':p.status=k;if(!p.dates[k])p.dates[k]=today();S.phase=ST2PH[k];render();await saveProject(p);toast(`已歸入「${STATUS[k].t}」，下方照片已切到「${PHASE[S.phase]}」`);break;
-    case 'cam':await openCamera();break;
+    case 'jump':document.getElementById('sec-'+k).scrollIntoView({behavior:'smooth'});break;
+    case 'setst':{
+      if(k==='done'&&!await ask(photosOf(p.id).some(x=>x.phase==='after')?`「${p.title}」確定完工歸檔？`:'還沒有任何「完工後」照片，確定要直接歸檔嗎？','歸檔'))break;
+      if(p.status==='done'&&k!=='done'&&!await ask('取消歸檔，改回施工中？','取消歸檔'))break;
+      if(k==='done'||!p.dates[k])p.dates[k]=today();
+      if(k!=='done')p.dates.done='';if(k==='pre')p.dates.during='';   // 退回時清掉日期，紀錄表才不會印出舊的
+      p.status=k;render();await saveProject(p);toast(k==='done'?'已歸檔':k==='during'?'目前：施工中':'目前：施工前');break}
+    case 'cam':S.phase=k;await openCamera();break;
     case 'camshot':await camShot();break;
     case 'camflip':CAM.facing=CAM.facing==='environment'?'user':'environment';await camStart();break;
     case 'camdone':case 'camclose':await closeCamera();break;
     case 'camnative':await closeCamera();$('#camInput').click();break;
-    case 'gal':$('#galInput').click();break;
+    case 'gal':S.phase=k;$('#galInput').click();break;
     case 'view':{const x=S.photos.find(y=>y.id===id);if(!x)break;const v=$('#viewer'),im=v.querySelector('img');im.src=purl(x);
       v.querySelector('.cap').innerHTML=`${esc(x.name||'（未命名）')}<small>${PHASE[x.phase]}・${fmt(x.takenAt)}${x.by?'・'+esc(x.by):''}${x.blob?'':'<br>正在下載原圖…'}</small>`;v.hidden=false;
       if(!x.blob&&CL.cfg){ensureBlob(x).then(()=>{if(!v.hidden){im.src=purl(x);const sm=v.querySelector('small');if(sm)sm.innerHTML=`${PHASE[x.phase]}・${fmt(x.takenAt)}${x.by?'・'+esc(x.by):''}`}}).catch(()=>toast('原圖下載失敗，請確認網路',3000))}
