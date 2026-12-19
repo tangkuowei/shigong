@@ -666,13 +666,12 @@ function renderProject(){
   const ps=photosOf(p.id),list=k=>ps.filter(x=>x.phase===k).sort((a,b)=>a.takenAt-b.takenAt),cnt=k=>list(k).length;
   const cats=S.settings.categories.includes(p.category)?S.settings.categories:[...S.settings.categories,p.category];
   const up=Store.canUpload;
-  const at={pre:0,during:1,done:2}[p.status]||0;
   const flow=p.status==='done'?`<p class="flow-t">✅ 已歸檔　${dshow(p.dates.done)}</p><button class="btn" data-act="setst" data-k="during">取消歸檔（改回施工中）</button>`
     :p.status==='during'?`<p class="flow-t">施工中。完工驗收後，先拍「③ 完工後」照片，再按歸檔。</p><button class="btn big ${cnt('after')?'pri':''}" data-act="setst" data-k="done">📁 完工歸檔${cnt('after')?'':'（還沒有完工後照片）'}</button><button class="link" data-act="setst" data-k="pre">按錯了，退回施工前</button>`
     :`<p class="flow-t">還沒動工。請先拍「① 施工前」照片。</p><button class="btn big" data-act="setst" data-k="during">🔨 開始施工</button>`;
   app.innerHTML=`
   <div class="card flow">
-    <div class="bar">${Object.keys(PHASE).map((k,i)=>`<button class="pt-${k} ${i===at?'on':''}" data-act="jump" data-k="${k}">${PHNO[k]} ${PHASE[k]}<small>${cnt(k)} 張</small></button>`).join('')}</div>
+    <div class="bar">${Object.keys(PHASE).map(k=>`<button class="pt-${k} ${S.phase===k?'on':''}" data-act="jump" data-k="${k}">${PHNO[k]} ${PHASE[k]}<small>${cnt(k)} 張</small></button>`).join('')}</div>
     ${flow}
     <details><summary>修改日期</summary>${['pre','during','done'].map(k=>`<label class="f"><span>${STATUS[k].d}</span><input id="d-${k}" type="date" data-chg="date" data-k="${k}" value="${p.dates[k]||''}"></label>`).join('')}</details>
   </div>
@@ -728,7 +727,7 @@ function renderSettings(){
     <div class="acts"><button class="btn" data-act="restore">📥 匯入 JSON 檔</button></div>
     <div id="usage" class="note"></div></div>
   <div class="acts col"><button class="btn danger" data-act="wipe">清除全部資料</button></div>`}
-  <p class="note center">社區施工／裝潢紀錄 v3.4　共 ${S.projects.length} 件工程・${S.photos.length} 張照片</p>`;
+  <p class="note center">社區施工／裝潢紀錄 v3.5　共 ${S.projects.length} 件工程・${S.photos.length} 張照片</p>`;
   const u2=$('#cl-user2');if(u2)u2.addEventListener('change',async e=>{const v=e.target.value.trim();if(!v){e.target.value=CL.cfg.user;return toast('名字不能空白')}CL.cfg.user=v;await saveCloud();toast('已更新名字',1500)});
   $('#s-cn')?.addEventListener('change',async e=>{st.communityName=e.target.value.trim()||'我的社區';await saveSettings();render();toast('已儲存')});
   $('#s-stamp')?.addEventListener('change',async e=>{st.stamp=e.target.checked;await saveSettings();toast('已儲存')});
@@ -1190,13 +1189,13 @@ document.body.addEventListener('click',async e=>{
     case 'closesheet':closeSheet();break;
     case 'fs':S.fStatus=k;renderHome();break;
     case 'fc':S.fCat=k;renderHome();break;
-    case 'jump':document.getElementById('sec-'+k).scrollIntoView({behavior:'smooth'});break;
+    case 'jump':S.phase=k;app.querySelectorAll('[data-act=jump]').forEach(b=>b.classList.toggle('on',b===el));document.getElementById('sec-'+k).scrollIntoView({behavior:'smooth'});break;
     case 'setst':{
       if(k==='done'&&!await ask(photosOf(p.id).some(x=>x.phase==='after')?`「${p.title}」確定完工歸檔？`:'還沒有任何「完工後」照片，確定要直接歸檔嗎？','歸檔'))break;
       if(p.status==='done'&&k!=='done'&&!await ask('取消歸檔，改回施工中？','取消歸檔'))break;
       if(k==='done'||!p.dates[k])p.dates[k]=today();
       if(k!=='done')p.dates.done='';if(k==='pre')p.dates.during='';   // 退回時清掉日期，紀錄表才不會印出舊的
-      p.status=k;render();await saveProject(p);toast(k==='done'?'已歸檔':k==='during'?'目前：施工中':'目前：施工前');break}
+      p.status=k;S.phase=ST2PH[k];render();await saveProject(p);toast(k==='done'?'已歸檔':k==='during'?'目前：施工中':'目前：施工前');break}
     case 'cam':S.phase=k;await openCamera();break;
     case 'camshot':await camShot();break;
     case 'camflip':CAM.facing=CAM.facing==='environment'?'user':'environment';await camStart();break;
